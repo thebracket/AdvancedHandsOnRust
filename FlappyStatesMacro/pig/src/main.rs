@@ -1,5 +1,7 @@
+use bevy::camera::visibility::RenderLayers;
 use bevy::prelude::*;
-use bevy_egui::{egui, EguiPlugin, EguiContexts};
+use bevy_egui::{egui, EguiPlugin, EguiContexts, EguiGlobalSettings,
+  EguiPrimaryContextPass, PrimaryEguiContext};
 use my_library::*;
 
 //START: GamePhase
@@ -33,39 +35,67 @@ fn main() {
   );
 
   add_phase!(app, GamePhase, GamePhase::Player,//<callout id="macro_pig.player" />
-    start => [ ], run => [ player, check_game_over, display_score ]
+    start => [ ], run => [ check_game_over ]
       ,exit => [ ]
   );
+  app.add_systems(EguiPrimaryContextPass,
+    display_score.run_if(in_state(GamePhase::Player)));
+  app.add_systems(EguiPrimaryContextPass,
+    player.run_if(in_state(GamePhase::Player)));
 
   add_phase!(app, GamePhase, GamePhase::Cpu,//<callout id="macro_pig.cpu" />
-    start => [ ], run => [ cpu, check_game_over, display_score ]
+    start => [ ], run => [ cpu, check_game_over ]
       , exit => [ ]
   );
+  app.add_systems(EguiPrimaryContextPass,
+    display_score.run_if(in_state(GamePhase::Cpu)));
 
   add_phase!(app, GamePhase, GamePhase::End,//<callout id="macro_pig.end" />
     start => [ ], run => [ end_game ], exit => [ cleanup::<GameElement> ]
   );
 
   add_phase!(app, GamePhase, GamePhase::GameOver,//<callout id="macro_pig.game_over" />
-    start => [ ], run => [ display_final_score ], exit => [ ]
+    start => [ ], run => [ ], exit => [ ]
   );
+  app.add_systems(EguiPrimaryContextPass,
+    display_final_score.run_if(in_state(GamePhase::GameOver)));
 
   app.add_plugins(DefaultPlugins.set(
     WindowPlugin {
       primary_window: Some(Window {
       title: "Pig".to_string(),
-      resolution: bevy::window::WindowResolution::new(1024.0, 768.0),
+      resolution: bevy::window::WindowResolution::new(1024, 768),
       ..default()
     }),
     ..default()
   }))
   .add_plugins(GameStatePlugin::new(GamePhase::MainMenu, GamePhase::Start, 
     GamePhase::GameOver))
-  .add_plugins(EguiPlugin{ enable_multipass_for_primary_context: false })
+  .add_plugins(EguiPlugin::default())
+  .insert_resource(EguiGlobalSettings {
+    auto_create_primary_context: false,
+    ..default()
+  })
+  .add_systems(Startup, setup_ui_camera)
   .add_plugins(RandomPlugin)
   .run();
 }
 //END: main
+
+/// Owns the egui context for the whole program. The menu and game cameras are
+/// despawned on every phase change, which would take the UI with them.
+fn setup_ui_camera(mut commands: Commands) {
+  commands.spawn((
+    Camera2d,
+    Camera {
+      order: 100,
+      clear_color: ClearColorConfig::None,
+      ..default()
+    },
+    RenderLayers::none(),
+    PrimaryEguiContext,
+  ));
+}
 
 #[derive(Resource)]
 struct GameAssets {
@@ -111,11 +141,12 @@ fn setup(
 fn display_score(
   scores: Res<Scores>,
   mut egui_context: EguiContexts,
-) {
-  egui::Window::new("Total Scores").show(egui_context.ctx_mut(), |ui| {
+) -> Result {
+  egui::Window::new("Total Scores").show(egui_context.ctx_mut()?, |ui| {
     ui.label(&format!("Player: {}", scores.player));
     ui.label(&format!("CPU: {}", scores.cpu));
   });
+  Ok(())
 }
 
 fn clear_die(
@@ -164,8 +195,8 @@ fn player(
   mut scores: ResMut<Scores>,
   mut state: ResMut<NextState<GamePhase>>,
   mut egui_context: EguiContexts,
-) {
-  egui::Window::new("Play Options").show(egui_context.ctx_mut(), |ui| {
+) -> Result {
+  egui::Window::new("Play Options").show(egui_context.ctx_mut()?, |ui| {
     let hand_score: usize =
       hand_query.iter().map(|(_, ts)| ts.texture_atlas.as_ref().unwrap().index + 1).sum();
     ui.label(&format!("Score for this hand: {}", hand_score));
@@ -194,6 +225,7 @@ fn player(
       state.set(GamePhase::Cpu);
     }
   });
+  Ok(())
 }
 
 fn cpu(
@@ -266,8 +298,8 @@ fn end_game(
 fn display_final_score(
   scores: Res<FinalScore>,
   mut egui_context: EguiContexts,
-) {
-  egui::Window::new("Total Scores").show(egui_context.ctx_mut(), |ui| {
+) -> Result {
+  egui::Window::new("Total Scores").show(egui_context.ctx_mut()?, |ui| {
     ui.label(&format!("Player: {}", scores.0.player));
     ui.label(&format!("CPU: {}", scores.0.cpu));
     if scores.0.player < scores.0.cpu {
@@ -276,5 +308,6 @@ fn display_final_score(
       ui.label("Player is the winnner!");
     }
   });
+  Ok(())
 }
 //END: FinalScore

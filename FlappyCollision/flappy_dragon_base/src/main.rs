@@ -34,13 +34,13 @@ fn main() -> anyhow::Result<()> {
     exit => [ cleanup::<FlappyElement> ]
   );
 
-  app.add_event::<Impulse>();
-  app.add_event::<PhysicsTick>();
+  app.add_message::<Impulse>();
+  app.add_message::<PhysicsTick>();
   app.add_plugins(DefaultPlugins.set(WindowPlugin {
     primary_window: Some(Window {
       title: "Flappy Dragon - Bevy Edition".to_string(),
       resolution: bevy::window::WindowResolution::new(
-        1024.0, 768.0
+        1024, 768
       ),
       ..default()
     }),
@@ -87,9 +87,9 @@ fn main() -> anyhow::Result<()> {
             ))
         //END: Animations
       )
-    //START: add_event
-    .add_event::<OnCollision<Flappy, Obstacle>>()
-    //END: add_event
+    //START: add_message
+    .add_message::<OnCollision<Flappy, Obstacle>>()
+    //END: add_message
     .run();
 
   Ok(())
@@ -218,7 +218,7 @@ fn flap(
   keyboard: Res<ButtonInput<KeyCode>>,
   mut query: Query<(Entity, &mut AnimationCycle)>,
   //START_HIGHLIGHT
-  mut impulse: EventWriter<Impulse>, //END_HIGHLIGHT
+  mut impulse: MessageWriter<Impulse>, //END_HIGHLIGHT
 ) {
   if keyboard.pressed(KeyCode::Space) {
     if let Ok((flappy, mut animation)) = query.single_mut() {
@@ -283,7 +283,7 @@ fn move_walls(
 
 //START: hit_wall
 fn hit_wall(
-  mut collisions: EventReader<OnCollision<Flappy, Obstacle>>,
+  mut collisions: MessageReader<OnCollision<Flappy, Obstacle>>,
   mut state: ResMut<NextState<GamePhase>>,
   assets: Res<AssetStore>,
   loaded_assets: Res<LoadedAssets>,

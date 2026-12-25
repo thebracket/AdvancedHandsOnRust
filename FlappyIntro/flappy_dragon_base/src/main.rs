@@ -24,7 +24,7 @@ fn main() {
       primary_window: Some(Window {//<callout id="flappy.basics.window_desc" />
       title: "Flappy Dragon - Bevy Edition".to_string(),
       resolution: bevy::window::WindowResolution::new(
-        1024.0, 768.0
+        1024, 768
       ),
       ..default()
     }),
@@ -106,7 +106,7 @@ fn flap(keyboard: Res<ButtonInput<KeyCode>>, mut query: Query<&mut Flappy>) {
 //START: clamp
 fn clamp(
   mut query: Query<&mut Transform, With<Flappy>>,
-  mut exit: EventWriter<AppExit>,//<callout id="flappy.basics.exit" />
+  mut exit: MessageWriter<AppExit>,//<callout id="flappy.basics.exit" />
 ) {
   if let Ok(mut transform) = query.single_mut() {
     if transform.translation.y > 384.0 {
@@ -148,7 +148,7 @@ fn move_walls(
 fn hit_wall(
   player: Query<&Transform, With<Flappy>>,//<callout id="flappy.basics.find_player" />
   walls: Query<&Transform, With<Obstacle>>,//<callout id="flappy.basics.find_walls" />
-  mut exit: EventWriter<AppExit>,
+  mut exit: MessageWriter<AppExit>,
 ) {
   if let Ok(player) = player.single() {//<callout id="flappy.basics.just_player" />
     for wall in walls.iter() {//<callout id="flappy.basics.all_walls" />

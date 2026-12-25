@@ -1,7 +1,11 @@
 mod bevy_animation;
 pub use bevy_animation::*;
+use bevy::camera::visibility::RenderLayers;
 use bevy::prelude::*;
 use bevy::state::state::FreelyMutableState;
+use bevy_egui::{
+  EguiGlobalSettings, EguiPlugin, EguiPrimaryContextPass, PrimaryEguiContext,
+};
 
 mod game_menus;
 
@@ -30,7 +34,12 @@ where
   fn build(&self, app: &mut App) {
     app.init_state::<T>();    
     //START_HIGHLIGHT
-    app.add_plugins(bevy_egui::EguiPlugin{ enable_multipass_for_primary_context: false });
+    app.add_plugins(EguiPlugin::default());
+    app.insert_resource(EguiGlobalSettings {
+      auto_create_primary_context: false,
+      ..default()
+    });
+    app.add_systems(Startup, setup_ui_cameras);
     //END_HIGHLIGHT
     let start = MenuResource {
       menu_state: self.menu_state,
@@ -49,11 +58,34 @@ where
     app.add_systems(OnExit(self.game_end_state), cleanup::<game_menus::MenuElement>);
 
     app.add_systems(OnEnter(T::default()), crate::bevy_assets::setup);
-    app.add_systems(Update, crate::bevy_assets::run::<T>.run_if(in_state(T::default())));
+    app.add_systems(EguiPrimaryContextPass, crate::bevy_assets::run::<T>.run_if(in_state(T::default())));
     app.add_systems(OnExit(T::default()), crate::bevy_assets::exit);
   }
 }
 //END: build
+
+/// Owns the egui context for the whole program. bevy_egui attaches its UI to a
+/// camera, and phase cameras are despawned on every phase change, so the UI
+/// needs cameras of its own that are never despawned.
+fn setup_ui_cameras(mut commands: Commands) {
+  // Clears the window in phases that have no camera of their own
+  commands.spawn((
+    Camera2d,
+    Camera { order: -100, ..default() },
+    RenderLayers::none(),
+  ));
+  // Draws the UI on top of everything else
+  commands.spawn((
+    Camera2d,
+    Camera {
+      order: 100,
+      clear_color: ClearColorConfig::None,
+      ..default()
+    },
+    RenderLayers::none(),
+    PrimaryEguiContext,
+  ));
+}
 
 //START: menu_resource
 #[derive(Resource)]

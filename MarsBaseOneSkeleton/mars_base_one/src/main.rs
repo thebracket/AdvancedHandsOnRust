@@ -27,13 +27,13 @@ fn main() -> anyhow::Result<()> {
   );
   //END: systems
 
-  app.add_event::<Impulse>();
-  app.add_event::<PhysicsTick>();
+  app.add_message::<Impulse>();
+  app.add_message::<PhysicsTick>();
   app
     .add_plugins(DefaultPlugins.set(WindowPlugin {
       primary_window: Some(Window {
         title: "Mars Base One".to_string(),
-        resolution: bevy::window::WindowResolution::new(1024.0, 768.0),
+        resolution: bevy::window::WindowResolution::new(1024, 768),
         ..default()
       }),
       ..default()
@@ -88,7 +88,7 @@ fn setup(
 fn movement(
   keyboard: Res<ButtonInput<KeyCode>>,
   mut player_query: Query<(Entity, &mut Transform), With<Player>>,
-  mut impulses: EventWriter<Impulse>,
+  mut impulses: MessageWriter<Impulse>,
 ) {
   let Ok((entity, mut transform)) = player_query.single_mut() else {
     return;
