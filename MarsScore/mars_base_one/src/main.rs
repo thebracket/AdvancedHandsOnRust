@@ -34,9 +34,11 @@ fn main() -> anyhow::Result<()> {
   let mut app = App::new();
   add_phase!(app, GamePhase, GamePhase::WorldBuilding,
     start => [ spawn_builder ],
-    run => [ show_builder ],
+    run => [ ],
     exit => [ ]
   );
+  app.add_systems(egui::EguiPrimaryContextPass,
+    show_builder.run_if(in_state(GamePhase::WorldBuilding)));
   //START: ExitPhase
   add_phase!(app, GamePhase, GamePhase::Playing,
     start => [ setup ],
@@ -44,9 +46,9 @@ fn main() -> anyhow::Result<()> {
       apply_velocity, terminal_velocity.after(apply_velocity), 
       check_collisions::<Player, Ground>, bounce, 
       camera_follow.after(terminal_velocity),
-      show_performance, spawn_particle_system, particle_age_system,
+      spawn_particle_system, particle_age_system,
       miner_beacon,
-      score_display, check_collisions::<Player, Miner>,
+      check_collisions::<Player, Miner>,
       check_collisions::<Player, Fuel>, check_collisions::<Player, Battery>,
       collect_game_element_and_despawn::<Miner,{ BurstColor::Green as u8 }>,
       collect_game_element_and_despawn::<Fuel, { BurstColor::Orange as u8 }>,
@@ -57,26 +59,30 @@ fn main() -> anyhow::Result<()> {
     exit => [ submit_score, cleanup::<GameElement>.after(submit_score) ]
       //END_HIGHLIGHT
   );
+  app.add_systems(egui::EguiPrimaryContextPass,
+    show_performance.run_if(in_state(GamePhase::Playing)));
+  app.add_systems(egui::EguiPrimaryContextPass,
+    score_display.run_if(in_state(GamePhase::Playing)));
   //END: ExitPhase
 
   //START: RegisterFinalScore
-  app.add_event::<FinalScore>();
+  app.add_message::<FinalScore>();
   //END: RegisterFinalScore
   //START: FinalScorePhase
-  app.add_systems(Update, final_score.run_if(in_state(GamePhase::GameOver)));
+  app.add_systems(egui::EguiPrimaryContextPass, final_score.run_if(in_state(GamePhase::GameOver)));
   //END: FinalScorePhase
 
   //START: HighScorePhase
-  app.add_systems(Update, highscore_table.run_if(in_state(GamePhase::MainMenu)));
+  app.add_systems(egui::EguiPrimaryContextPass, highscore_table.run_if(in_state(GamePhase::MainMenu)));
   //END: HighScorePhase
 
-  app.add_event::<Impulse>();
-  app.add_event::<PhysicsTick>();
+  app.add_message::<Impulse>();
+  app.add_message::<PhysicsTick>();
   app
       .add_plugins(DefaultPlugins.set(WindowPlugin {
         primary_window: Some(Window {
           title: "Mars Base One".to_string(),
-          resolution: bevy::window::WindowResolution::new(1024.0, 768.0),
+          resolution: bevy::window::WindowResolution::new(1024, 768),
           ..default()
         }),
         ..default()
@@ -100,11 +106,11 @@ fn main() -> anyhow::Result<()> {
 
       )
       .insert_resource(Animations::new())
-      .add_event::<OnCollision<Player, Ground>>()
-      .add_event::<OnCollision<Player, Miner>>()
-      .add_event::<OnCollision<Player, Fuel>>()
-      .add_event::<OnCollision<Player, Battery>>()
-      .add_event::<SpawnParticle>()
+      .add_message::<OnCollision<Player, Ground>>()
+      .add_message::<OnCollision<Player, Miner>>()
+      .add_message::<OnCollision<Player, Fuel>>()
+      .add_message::<OnCollision<Player, Battery>>()
+      .add_message::<SpawnParticle>()
       .run();
 
   Ok(())
@@ -113,7 +119,7 @@ fn main() -> anyhow::Result<()> {
 static WORLD_READY: AtomicBool = AtomicBool::new(false);
 use std::sync::Mutex;
 use bevy::asset::RenderAssetUsages;
-use bevy::render::camera::ScalingMode;
+use bevy::camera::ScalingMode;
 
 static NEW_WORLD: Mutex<Option<World>> = Mutex::new(None);
 
@@ -147,9 +153,9 @@ fn spawn_builder() {
 fn show_builder(
   mut state: ResMut<NextState<GamePhase>>,
   mut egui_context: egui::EguiContexts,
-) {
+) -> Result {
   egui::egui::Window::new("Performance").show(
-    egui_context.ctx_mut(),
+    egui_context.ctx_mut()?,
     |ui| {
       ui.label("Building World");
     });
@@ -157,6 +163,7 @@ fn show_builder(
   if WORLD_READY.load(std::sync::atomic::Ordering::Relaxed) {
     state.set(GamePhase::Playing);
   }
+  Ok(())
 }
 //END: WorldBuildingDone
 
@@ -234,8 +241,8 @@ fn setup(
 fn movement(
   keyboard: Res<ButtonInput<KeyCode>>,
   mut player_query: Query<(Entity, &mut Transform, &mut Player)>,
-  mut impulses: EventWriter<Impulse>,
-  mut particles: EventWriter<SpawnParticle>,
+  mut impulses: MessageWriter<Impulse>,
+  mut particles: MessageWriter<SpawnParticle>,
 ) {
   let Ok((entity, mut transform, mut player)) = player_query.single_mut() else {
     return;
@@ -318,11 +325,11 @@ fn camera_follow(
 }
 
 fn bounce(
-  mut collisions: EventReader<OnCollision<Player, Ground>>,
+  mut collisions: MessageReader<OnCollision<Player, Ground>>,
   mut player_query: Query<(&PhysicsPosition, &mut Player)>,
   ground_query: Query<&PhysicsPosition, With<Ground>>,
-  mut impulses: EventWriter<Impulse>,
-  mut particles: EventWriter<SpawnParticle>,
+  mut impulses: MessageWriter<Impulse>,
+  mut particles: MessageWriter<SpawnParticle>,
   mut state: ResMut<NextState<GamePhase>>,
 ) {
   let mut bounce = Vec2::default();
@@ -664,13 +671,13 @@ impl World {
 fn show_performance(
   diagnostics: Res<DiagnosticsStore>,
   mut egui_context: egui::EguiContexts,
-) {
+) -> Result {
   let fps = diagnostics
       .get(&FrameTimeDiagnosticsPlugin::FPS)
       .and_then(|fps| fps.average())
       .unwrap_or(0.0);
   egui::egui::Window::new("Performance").show(
-    egui_context.ctx_mut(),
+    egui_context.ctx_mut()?,
     |ui| {
       let fps_text = format!("FPS: {fps:.1}");
       let color = match fps as u32 {
@@ -680,6 +687,7 @@ fn show_performance(
       };
       ui.colored_label(color, &fps_text);
     });
+  Ok(())
 }
 
 #[derive(Component)]
@@ -705,7 +713,7 @@ fn particle_age_system(
   }
 }
 
-#[derive(Event)]
+#[derive(Message)]
 pub struct SpawnParticle{
   position: Vec2,
   color: LinearRgba,
@@ -715,7 +723,7 @@ pub struct SpawnParticle{
 // Receive messages to spawn particles
 fn spawn_particle_system(
   mut commands: Commands,
-  mut reader: EventReader<SpawnParticle>,
+  mut reader: MessageReader<SpawnParticle>,
   assets: Res<AssetStore>,
   loaded_assets: Res<LoadedAssets>,
 ) {
@@ -797,10 +805,10 @@ impl Into<LinearRgba> for BurstColor {
 
 fn collect_game_element_and_despawn<T:Component + OnCollect, const COLOR: u8>
 (
-  mut collisions: EventReader<OnCollision<Player, T>>,
+  mut collisions: MessageReader<OnCollision<Player, T>>,
   mut commands: Commands,
   mut player: Query<(&mut Player, &Transform)>,
-  mut spawn: EventWriter<SpawnParticle>,
+  mut spawn: MessageWriter<SpawnParticle>,
 )
  {
   let mut collected = Vec::new();
@@ -833,7 +841,7 @@ fn collect_game_element_and_despawn<T:Component + OnCollect, const COLOR: u8>
 fn miner_beacon(
   mut rng: ResMut<RandomNumberGenerator>,
   miners: Query<&Transform, With<Miner>>,
-  mut spawn: EventWriter<SpawnParticle>, 
+  mut spawn: MessageWriter<SpawnParticle>, 
 ) {
   for miner in miners.iter() {
     if rng.range(1 ..= 100) == 100 {
@@ -850,12 +858,12 @@ fn miner_beacon(
 fn score_display(
   player: Query<&Player>,
   mut egui_context: egui::EguiContexts,
-) {
+) -> Result {
   let Ok(player) = player.single() else {
-    return;
+    return Ok(());
   };
   egui::egui::Window::new("Score").show(
-    egui_context.ctx_mut(),
+    egui_context.ctx_mut()?,
     |ui| {
       //START_HIGHLIGHT
       ui.label(format!("Score: {}", player.score));
@@ -864,13 +872,14 @@ fn score_display(
       ui.label(format!("Shields: {}", player.shields));
       ui.label(format!("Fuel: {}", player.fuel));
     });
+  Ok(())
 }
 //END: DisplayScore
 
 fn particle_burst(
   center: Vec2, 
   color: LinearRgba,
-  spawn: &mut EventWriter<SpawnParticle>,
+  spawn: &mut MessageWriter<SpawnParticle>,
   velocity: f32,
 ) {
   for angle in 0 .. 360 {
@@ -894,14 +903,14 @@ struct Battery;
 struct Fuel;
 
 //START: Message
-#[derive(Event)]
+#[derive(Message)]
 struct FinalScore(u32);
 //END: Message
 
 //START: SubmitScore
 fn submit_score(
   player: Query<&Player>,
-  mut final_score: EventWriter<FinalScore>,
+  mut final_score: MessageWriter<FinalScore>,
 ) {
   for player in player.iter() {
     final_score.write(FinalScore(player.score));
@@ -925,10 +934,10 @@ struct HighScoreEntry {
 //END: HighScoreEntry
 
 fn final_score(
-  mut final_score: EventReader<FinalScore>,
+  mut final_score: MessageReader<FinalScore>,
   mut state: Local<ScoreState>,
   mut egui_context: egui::EguiContexts,
-) {
+) -> Result {
   // Receive any score messages
   for score in final_score.read() {
     state.score = Some(score.0);
@@ -936,12 +945,12 @@ fn final_score(
 
   // Display the score input
   if state.submitted {
-    return;
+    return Ok(());
   }
   //START: SubmitScoreToServer
   if let Some(score) = state.score {
     egui::egui::Window::new("Final Score").show(
-      egui_context.ctx_mut(),
+      egui_context.ctx_mut()?,
       |ui| {
         ui.label(format!("Final Score: {}", score));
         ui.label("Please enter your name:");
@@ -963,6 +972,7 @@ fn final_score(
     );
   }
   //END: SubmitScoreToServer
+  Ok(())
 }
 
 //START: HighScoreTableState
@@ -982,7 +992,7 @@ struct HighScoreTable {
 fn highscore_table(
   mut state: Local<HighscoreTableState>,// <callout id="mbo_highscore_local_state" />
   mut egui_context: egui::EguiContexts,
-) {
+) -> Result {
   if state.receiver.is_none() {
     // Create the channel
     let (tx, rx) = std::sync::mpsc::channel();// <callout id="mbo_highscore_channel" />
@@ -1009,7 +1019,7 @@ fn highscore_table(
   if let Some(table) = &state.entries {
     // Display the table
     egui::egui::Window::new("High Scores").show(// <callout id="mbo_highscore_hsrender" />
-      egui_context.ctx_mut(),
+      egui_context.ctx_mut()?,
       |ui| {
         for entry in table.entries.iter() {
           ui.label(format!("{}: {}", entry.name, entry.score));
@@ -1017,5 +1027,6 @@ fn highscore_table(
       });
     }
   }
+  Ok(())
 }
 //END: HighScoreTableState2

@@ -8,7 +8,7 @@ const PHYSICS_TICK_TIME: u128 = 33;
 #[derive(Default)]
 pub struct PhysicsTimer(u128);
 
-#[derive(Event)]
+#[derive(Message)]
 pub struct PhysicsTick;
 //END: Tick
 
@@ -16,7 +16,7 @@ pub struct PhysicsTick;
 pub fn physics_clock(
   mut clock: Local<PhysicsTimer>,
   time: Res<Time>,
-  mut on_tick: EventWriter<PhysicsTick>,
+  mut on_tick: MessageWriter<PhysicsTick>,
 ) {
   let ms_since_last_call = time.delta().as_millis();
   clock.0 += ms_since_last_call;
@@ -46,7 +46,7 @@ impl Velocity {
 //END: Velocity
 
 //START: Impulse
-#[derive(Event)]
+#[derive(Message)]
 pub struct Impulse {
   pub target: Entity,// <callout id="physics_impulse_target" />
   pub amount: Vec3,// <callout id="physics_impulse_amount" />
@@ -57,7 +57,7 @@ pub struct Impulse {
 
 //START: sum_impulses
 pub fn sum_impulses(
-  mut impulses: EventReader<Impulse>,// <callout id="physics_sum_eventreader" />
+  mut impulses: MessageReader<Impulse>,// <callout id="physics_sum_eventreader" />
   mut velocities: Query<&mut Velocity>,// <callout id="physics_sum_query" />
 ) {
   let mut dedupe_by_source = std::collections::HashMap::new(); // <callout id="physics_sum_dedupe" />
@@ -83,7 +83,7 @@ pub fn sum_impulses(
 
 //START: apply_velocity
 pub fn apply_velocity(
-  mut tick: EventReader<PhysicsTick>,
+  mut tick: MessageReader<PhysicsTick>,
   mut movement: Query<(&Velocity, &mut Transform)>,
 ) {
   for _tick in tick.read() {
@@ -99,7 +99,7 @@ pub fn apply_velocity(
 pub struct ApplyGravity;// <callout id="apply_gravity" />
 
 pub fn apply_gravity(
-  mut tick: EventReader<PhysicsTick>,
+  mut tick: MessageReader<PhysicsTick>,
   mut gravity: Query<&mut Velocity, With<ApplyGravity>>,
 ) {
   for _tick in tick.read() {

@@ -33,13 +33,13 @@ fn main() -> anyhow::Result<()> {
   );
   //END: apply_systems
 
-  app.add_event::<Impulse>();
-  app.add_event::<PhysicsTick>();
+  app.add_message::<Impulse>();
+  app.add_message::<PhysicsTick>();
   app.add_plugins(DefaultPlugins.set(WindowPlugin {
     primary_window: Some(Window {
       title: "Flappy Dragon - Bevy Edition".to_string(),
       resolution: bevy::window::WindowResolution::new(
-        1024.0, 768.0
+        1024, 768
       ),
       ..default()
     }),
@@ -138,7 +138,7 @@ fn flap(
   keyboard: Res<ButtonInput<KeyCode>>, 
   //START_HIGHLIGHT
   mut query: Query<(Entity, &mut AnimationCycle)>,
-  mut impulse: EventWriter<Impulse>
+  mut impulse: MessageWriter<Impulse>
   //END_HIGHLIGHT
 ) 
 {
@@ -148,7 +148,8 @@ fn flap(
       //flappy.gravity = -5.0; // <-- Delete
       impulse.write(Impulse{
         target: flappy, amount: Vec3::Y, 
-        absolute: false
+        absolute: false,
+        source: 0,
       });
       //END_HIGHLIGHT
       animation.switch("Flapping");

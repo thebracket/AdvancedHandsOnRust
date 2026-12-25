@@ -1,5 +1,5 @@
 use bevy::prelude::*;
-use bevy::render::camera::ScalingMode;
+use bevy::camera::ScalingMode;
 use my_library::*;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash, Default, States)]
@@ -27,13 +27,13 @@ fn main() -> anyhow::Result<()> {
     exit => [ cleanup::<GameElement> ]
   );
 
-  app.add_event::<Impulse>();
-  app.add_event::<PhysicsTick>();
+  app.add_message::<Impulse>();
+  app.add_message::<PhysicsTick>();
   app
     .add_plugins(DefaultPlugins.set(WindowPlugin {
       primary_window: Some(Window {
         title: "Mars Base One".to_string(),
-        resolution: bevy::window::WindowResolution::new(1024.0, 768.0),
+        resolution: bevy::window::WindowResolution::new(1024, 768),
         ..default()
       }),
       ..default()
@@ -49,7 +49,7 @@ fn main() -> anyhow::Result<()> {
       .add_image("ground", "ground.png")?
     )
     .insert_resource(Animations::new())
-    .add_event::<OnCollision<Player, Ground>>()
+    .add_message::<OnCollision<Player, Ground>>()
     .run();
 
   Ok(())
@@ -99,7 +99,7 @@ fn setup(
 fn movement(
   keyboard: Res<ButtonInput<KeyCode>>,
   mut player_query: Query<(Entity, &mut Transform), With<Player>>,
-  mut impulses: EventWriter<Impulse>,
+  mut impulses: MessageWriter<Impulse>,
 ) {
   let Ok((entity, mut transform)) = player_query.single_mut() else {
     return;
@@ -166,10 +166,10 @@ fn camera_follow(
 
 //START: Bounce
 fn bounce(
-  mut collisions: EventReader<OnCollision<Player, Ground>>,// <callout id="mb1wb0.read_collisions" />
+  mut collisions: MessageReader<OnCollision<Player, Ground>>,// <callout id="mb1wb0.read_collisions" />
   mut player_query: Query<&PhysicsPosition, With<Player>>,// <callout id="mb1wb0.player_query" />
   ground_query: Query<&PhysicsPosition, With<Ground>>,// <callout id="mb1wb0.ground_query" />
-  mut impulses: EventWriter<Impulse>,// <callout id="mb1wb0.impulses" />
+  mut impulses: MessageWriter<Impulse>,// <callout id="mb1wb0.impulses" />
 ) {
   let mut bounce = Vec2::default();
   let mut entity = None;
