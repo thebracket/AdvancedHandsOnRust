@@ -31,9 +31,11 @@ fn main() -> anyhow::Result<()> {
   let mut app = App::new();
   add_phase!(app, GamePhase, GamePhase::WorldBuilding,
     start => [ spawn_builder ],
-    run => [ show_builder ],
+    run => [ ],
     exit => [ ]
   );
+  app.add_systems(egui::EguiPrimaryContextPass,
+    show_builder.run_if(in_state(GamePhase::WorldBuilding)));
   //START: FinalizeSystems
   add_phase!(app, GamePhase, GamePhase::Playing,
     start => [ setup ],
@@ -41,9 +43,9 @@ fn main() -> anyhow::Result<()> {
         apply_velocity,terminal_velocity.after(apply_velocity), 
         check_collisions::<Player, Ground>, bounce, 
         camera_follow.after(terminal_velocity),
-      show_performance, spawn_particle_system, particle_age_system,
+      spawn_particle_system, particle_age_system,
       miner_beacon,
-      score_display, check_collisions::<Player, Miner>,
+      check_collisions::<Player, Miner>,
       check_collisions::<Player, Fuel>, check_collisions::<Player, Battery>,
       collect_game_element_and_despawn::<Miner, { BurstColor::Green as u8 }>,
       collect_game_element_and_despawn::<Fuel, { BurstColor::Orange as u8 }>,
@@ -52,15 +54,19 @@ fn main() -> anyhow::Result<()> {
       ], 
     exit => [ cleanup::<GameElement> ]
   );
+  app.add_systems(egui::EguiPrimaryContextPass,
+    show_performance.run_if(in_state(GamePhase::Playing)));
+  app.add_systems(egui::EguiPrimaryContextPass,
+    score_display.run_if(in_state(GamePhase::Playing)));
   //END: FinalizeSystems
 
-  app.add_event::<Impulse>();
-  app.add_event::<PhysicsTick>();
+  app.add_message::<Impulse>();
+  app.add_message::<PhysicsTick>();
   app
       .add_plugins(DefaultPlugins.set(WindowPlugin {
         primary_window: Some(Window {
           title: "Mars Base One".to_string(),
-          resolution: bevy::window::WindowResolution::new(1024.0, 768.0),
+          resolution: bevy::window::WindowResolution::new(1024, 768),
           ..default()
         }),
         ..default()
@@ -88,11 +94,11 @@ fn main() -> anyhow::Result<()> {
 
       )
       .insert_resource(Animations::new())
-      .add_event::<OnCollision<Player, Ground>>()
-      .add_event::<OnCollision<Player, Miner>>()
-      .add_event::<OnCollision<Player, Fuel>>()
-      .add_event::<OnCollision<Player, Battery>>()
-      .add_event::<SpawnParticle>()
+      .add_message::<OnCollision<Player, Ground>>()
+      .add_message::<OnCollision<Player, Miner>>()
+      .add_message::<OnCollision<Player, Fuel>>()
+      .add_message::<OnCollision<Player, Battery>>()
+      .add_message::<SpawnParticle>()
       .run();
 
   Ok(())
@@ -101,7 +107,7 @@ fn main() -> anyhow::Result<()> {
 static WORLD_READY: AtomicBool = AtomicBool::new(false);
 use std::sync::Mutex;
 use bevy::asset::RenderAssetUsages;
-use bevy::render::camera::ScalingMode;
+use bevy::camera::ScalingMode;
 
 static NEW_WORLD: Mutex<Option<World>> = Mutex::new(None);
 
@@ -139,9 +145,9 @@ fn spawn_builder() {
 fn show_builder(
   mut state: ResMut<NextState<GamePhase>>,
   mut egui_context: egui::EguiContexts,
-) {
+) -> Result {
   egui::egui::Window::new("Performance").show(
-    egui_context.ctx_mut(),
+    egui_context.ctx_mut()?,
     |ui| {
       ui.label("Building World");
     });
@@ -149,6 +155,7 @@ fn show_builder(
   if WORLD_READY.load(std::sync::atomic::Ordering::Relaxed) {
     state.set(GamePhase::Playing);
   }
+  Ok(())
 }
 //END: WorldBuildingDone
 
@@ -228,8 +235,8 @@ fn setup(
 fn movement(
   keyboard: Res<ButtonInput<KeyCode>>,
   mut player_query: Query<(Entity, &mut Transform, &mut Player)>,
-  mut impulses: EventWriter<Impulse>,
-  mut particles: EventWriter<SpawnParticle>,
+  mut impulses: MessageWriter<Impulse>,
+  mut particles: MessageWriter<SpawnParticle>,
 ) {
   let Ok((entity, mut transform, mut player)) = player_query.single_mut()
     else {
@@ -319,11 +326,11 @@ fn camera_follow(
 
 //START: Bounce
 fn bounce(
-  mut collisions: EventReader<OnCollision<Player, Ground>>,
+  mut collisions: MessageReader<OnCollision<Player, Ground>>,
   mut player_query: Query<(&PhysicsPosition, &mut Player)>,
   ground_query: Query<&PhysicsPosition, With<Ground>>,
-  mut impulses: EventWriter<Impulse>,
-  mut particles: EventWriter<SpawnParticle>,
+  mut impulses: MessageWriter<Impulse>,
+  mut particles: MessageWriter<SpawnParticle>,
   mut state: ResMut<NextState<GamePhase>>,
 ) {
   let mut bounce = Vec2::default();
@@ -692,13 +699,13 @@ impl World {
 fn show_performance(
   diagnostics: Res<DiagnosticsStore>,
   mut egui_context: egui::EguiContexts,
-) {
+) -> Result {
   let fps = diagnostics
       .get(&FrameTimeDiagnosticsPlugin::FPS)
       .and_then(|fps| fps.average())
       .unwrap_or(0.0);
   egui::egui::Window::new("Performance").show(
-    egui_context.ctx_mut(),
+    egui_context.ctx_mut()?,
     |ui| {
       let fps_text = format!("FPS: {fps:.1}");
       let color = match fps as u32 {
@@ -708,6 +715,7 @@ fn show_performance(
       };
       ui.colored_label(color, &fps_text);
     });
+  Ok(())
 }
 //END: ShowFPS
 
@@ -739,7 +747,7 @@ fn particle_age_system(
 //END: ParticleAge
 
 //START: SpawnParticle
-#[derive(Event)]
+#[derive(Message)]
 pub struct SpawnParticle{
   position: Vec2,
   color: LinearRgba,
@@ -751,7 +759,7 @@ pub struct SpawnParticle{
 // Receive messages to spawn particles
 fn spawn_particle_system(
   mut commands: Commands,
-  mut reader: EventReader<SpawnParticle>,
+  mut reader: MessageReader<SpawnParticle>,
   assets: Res<AssetStore>,
   loaded_assets: Res<LoadedAssets>,
 ) {
@@ -835,10 +843,10 @@ impl Into<LinearRgba> for BurstColor {
 //START: CollectGameElement
 fn collect_game_element_and_despawn<T:Component + OnCollect, const COLOR: u8>
 (
-  mut collisions: EventReader<OnCollision<Player, T>>,// <callout id="elements.on_collision_generic" />
+  mut collisions: MessageReader<OnCollision<Player, T>>,// <callout id="elements.on_collision_generic" />
   mut commands: Commands,
   mut player: Query<(&mut Player, &Transform)>,
-  mut spawn: EventWriter<SpawnParticle>,// <callout id="elements.event_spawn_particle" />
+  mut spawn: MessageWriter<SpawnParticle>,// <callout id="elements.event_spawn_particle" />
 )
  {
   let mut collected = Vec::new();// <callout id="elements.collected" />
@@ -873,7 +881,7 @@ fn collect_game_element_and_despawn<T:Component + OnCollect, const COLOR: u8>
 fn miner_beacon(
   mut rng: ResMut<RandomNumberGenerator>,
   miners: Query<&Transform, With<Miner>>,
-  mut spawn: EventWriter<SpawnParticle>, 
+  mut spawn: MessageWriter<SpawnParticle>, 
 ) {
   for miner in miners.iter() {
     if rng.range(1 ..= 100) == 100 {
@@ -891,17 +899,18 @@ fn miner_beacon(
 fn score_display(
   player: Query<&Player>,
   mut egui_context: egui::EguiContexts,
-) {
+) -> Result {
   let Ok(player) = player.single() else {
-    return;
+    return Ok(());
   };
   egui::egui::Window::new("Score").show(
-    egui_context.ctx_mut(),
+    egui_context.ctx_mut()?,
     |ui| {
       ui.label(format!("Miners Saved: {}", player.miners_saved));
       ui.label(format!("Shields: {}", player.shields));
       ui.label(format!("Fuel: {}", player.fuel));
     });
+  Ok(())
 }
 //END: ScoreDisplay
 
@@ -909,7 +918,7 @@ fn score_display(
 fn particle_burst(
   center: Vec2, 
   color: LinearRgba,
-  spawn: &mut EventWriter<SpawnParticle>,
+  spawn: &mut MessageWriter<SpawnParticle>,
   velocity: f32,
 ) {
   for angle in 0 .. 360 {

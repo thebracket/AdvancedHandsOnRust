@@ -10,7 +10,7 @@ use std::marker::PhantomData;
 //END: includes
 
 //START: message
-#[derive(Event)]
+#[derive(Message)]
 pub struct OnCollision<A, B>// <callout id="co.quadtree.oncollision.a_b" />
 where// <callout id="co.quadtree.oncollision.a_b_where" />
   A: Component,
@@ -27,7 +27,7 @@ pub fn check_collisions<A, B>(// <callout id="co.quadtree.check_collisions.a_b" 
   quad_tree: Res<StaticQuadTree>,// <callout id="co.quadtree.check_collisions.qtresource" />
   query_a: Query<(Entity, &Transform, &AxisAlignedBoundingBox), With<A>>,// <callout id="co.quadtree.check_collisions.with_a" />
   query_b: Query<(Entity, &Transform, &AxisAlignedBoundingBox), With<B>>,
-  mut sender: EventWriter<OnCollision<A, B>>,// <callout id="co.quadtree.check_collisions.sender" />
+  mut sender: MessageWriter<OnCollision<A, B>>,// <callout id="co.quadtree.check_collisions.sender" />
 ) where
   A: Component,
   B: Component,

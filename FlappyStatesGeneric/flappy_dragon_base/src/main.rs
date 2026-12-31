@@ -36,7 +36,7 @@ fn main() {
     primary_window: Some(Window {
     title: "Flappy Dragon - Bevy Edition".to_string(),
     resolution: bevy::window::WindowResolution::new(
-      1024.0, 768.0
+      1024, 768
     ),
     ..default()
   }),

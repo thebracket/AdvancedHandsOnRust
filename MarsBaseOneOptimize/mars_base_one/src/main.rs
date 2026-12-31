@@ -27,25 +27,28 @@ fn main() -> anyhow::Result<()> {
   let mut app = App::new();
   add_phase!(app, GamePhase, GamePhase::WorldBuilding,
     start => [ spawn_builder ],
-    run => [ show_builder ],
+    run => [ ],
     exit => [ ]
   );
+  app.add_systems(egui::EguiPrimaryContextPass,
+    show_builder.run_if(in_state(GamePhase::WorldBuilding)));
   add_phase!(app, GamePhase, GamePhase::Playing,
     start => [ setup ],
     run => [ movement, end_game, physics_clock, sum_impulses, apply_gravity, apply_velocity,
       terminal_velocity.after(apply_velocity), check_collisions::<Player, Ground>, bounce, 
-      camera_follow.after(terminal_velocity),
-      show_performance],
+      camera_follow.after(terminal_velocity)],
     exit => [ cleanup::<GameElement> ]
   );
+  app.add_systems(egui::EguiPrimaryContextPass,
+    show_performance.run_if(in_state(GamePhase::Playing)));
 
-  app.add_event::<Impulse>();
-  app.add_event::<PhysicsTick>();
+  app.add_message::<Impulse>();
+  app.add_message::<PhysicsTick>();
   app
       .add_plugins(DefaultPlugins.set(WindowPlugin {
         primary_window: Some(Window {
           title: "Mars Base One".to_string(),
-          resolution: bevy::window::WindowResolution::new(1024.0, 768.0),
+          resolution: bevy::window::WindowResolution::new(1024, 768),
           ..default()
         }),
         ..default()
@@ -64,7 +67,7 @@ fn main() -> anyhow::Result<()> {
             .add_image("ground", "ground.png")?
       )
       .insert_resource(Animations::new())
-      .add_event::<OnCollision<Player, Ground>>()
+      .add_message::<OnCollision<Player, Ground>>()
       .run();
 
   Ok(())
@@ -73,7 +76,7 @@ fn main() -> anyhow::Result<()> {
 static WORLD_READY: AtomicBool = AtomicBool::new(false);
 use std::sync::Mutex;
 use bevy::asset::RenderAssetUsages;
-use bevy::render::camera::ScalingMode;
+use bevy::camera::ScalingMode;
 
 static NEW_WORLD: Mutex<Option<World>> = Mutex::new(None);
 
@@ -103,9 +106,9 @@ fn spawn_builder() {
 fn show_builder(
   mut state: ResMut<NextState<GamePhase>>,
   mut egui_context: egui::EguiContexts,
-) {
+) -> Result {
   egui::egui::Window::new("Performance").show(
-    egui_context.ctx_mut(),
+    egui_context.ctx_mut()?,
     |ui| {
       ui.label("Building World");
     });
@@ -113,6 +116,7 @@ fn show_builder(
   if WORLD_READY.load(std::sync::atomic::Ordering::Relaxed) {
     state.set(GamePhase::Playing);
   }
+  Ok(())
 }
 //END: WorldBuildingDone
 
@@ -161,7 +165,7 @@ fn setup(
 fn movement(
   keyboard: Res<ButtonInput<KeyCode>>,
   mut player_query: Query<(Entity, &mut Transform), With<Player>>,
-  mut impulses: EventWriter<Impulse>,
+  mut impulses: MessageWriter<Impulse>,
 ) {
   let Ok((entity, mut transform)) = player_query.single_mut() else {
     return;
@@ -222,10 +226,10 @@ fn camera_follow(
 }
 
 fn bounce(
-  mut collisions: EventReader<OnCollision<Player, Ground>>,
+  mut collisions: MessageReader<OnCollision<Player, Ground>>,
   mut player_query: Query<&PhysicsPosition, With<Player>>,
   ground_query: Query<&PhysicsPosition, With<Ground>>,
-  mut impulses: EventWriter<Impulse>,
+  mut impulses: MessageWriter<Impulse>,
 ) {
   let mut bounce = Vec2::default();
   let mut entity = None;
@@ -478,13 +482,13 @@ impl World {
 fn show_performance(
   diagnostics: Res<DiagnosticsStore>,
   mut egui_context: egui::EguiContexts,
-) {
+) -> Result {
   let fps = diagnostics
       .get(&FrameTimeDiagnosticsPlugin::FPS)
       .and_then(|fps| fps.average())
       .unwrap_or(0.0);
   egui::egui::Window::new("Performance").show(
-    egui_context.ctx_mut(),
+    egui_context.ctx_mut()?,
     |ui| {
       let fps_text = format!("FPS: {fps:.1}");
       let color = match fps as u32 {
@@ -494,5 +498,6 @@ fn show_performance(
       };
       ui.colored_label(color, &fps_text);
     });
+  Ok(())
 }
 //END: ShowFPS

@@ -212,16 +212,17 @@ fn main() -> anyhow::Result<()> {
   let mut app = App::new();
   add_phase!(app, GamePhase, GamePhase::Bouncing,
     start => [ setup ],
-    run => [ warp_at_edge, collisions, show_performance,
-      continual_parallax, physics_clock, sum_impulses, apply_velocity ],
+    run => [ warp_at_edge, collisions,       continual_parallax, physics_clock, sum_impulses, apply_velocity ],
     exit => [ cleanup::<BouncyElement> ]
   );
+  app.add_systems(egui::EguiPrimaryContextPass,
+    show_performance.run_if(in_state(GamePhase::Bouncing)));
 
   app.add_plugins(DefaultPlugins.set(WindowPlugin {
     primary_window: Some(Window {
       title: "QuadTree Box Collision".to_string(),
       resolution: bevy::window::WindowResolution::new(
-        1024.0, 768.0
+        1024, 768
       ),
       ..default()
     }),
@@ -230,8 +231,8 @@ fn main() -> anyhow::Result<()> {
       .add_plugins(FrameTimeDiagnosticsPlugin{
         ..default()
       })
-      .add_event::<Impulse>()
-      .add_event::<PhysicsTick>()
+      .add_message::<Impulse>()
+      .add_message::<PhysicsTick>()
       .add_plugins(GameStatePlugin::new(
         GamePhase::MainMenu,
         GamePhase::Bouncing,
@@ -295,7 +296,7 @@ fn setup(
 
 fn warp_at_edge(
   mut query: Query<&mut Transform>,
-  //mut force: EventWriter<Impulse>,
+  //mut force: MessageWriter<Impulse>,
   mut rng: ResMut<RandomNumberGenerator>,
 ) {
   for mut transform in query.iter_mut() {
@@ -319,14 +320,14 @@ fn show_performance(
   assets: Res<AssetStore>,
   query: Query<&Transform, With<Ball>>,
   loaded_assets: Res<LoadedAssets>,
-) {
+) -> Result {
   let n_balls = query.iter().count();
   let fps = diagnostics
     .get(&FrameTimeDiagnosticsPlugin::FPS)
     .and_then(|fps| fps.average())
     .unwrap();
   egui::egui::Window::new("Performance").show(
-    egui_context.ctx_mut(),
+    egui_context.ctx_mut()?,
     |ui| {
       let fps_text = format!("FPS: {fps:.1}");
       let color = match fps as u32 {
@@ -355,13 +356,14 @@ fn show_performance(
       }
     },
   );
+  Ok(())
 }
 
 fn bounce_on_collision(
   entity: Entity,
   ball_a: Vec3,
   ball_b: Vec3,
-  impulse: &mut EventWriter<Impulse>,
+  impulse: &mut MessageWriter<Impulse>,
 ) {
   let a_to_b = (ball_a - ball_b).normalize();
   impulse.write(Impulse {
@@ -376,7 +378,7 @@ fn bounce_on_collision(
 fn collisions(
   mut collision_time: ResMut<CollisionTime>,
   query: Query<(Entity, &Transform, &AxisAlignedBoundingBox)>, // <callout id="co.quadtree.query" />
-  mut impulse: EventWriter<Impulse>,
+  mut impulse: MessageWriter<Impulse>,
   quad_tree: Res<StaticQuadTree>,// <callout id="co.quadtree.res" />
 ) {
 //END: collisions_sig

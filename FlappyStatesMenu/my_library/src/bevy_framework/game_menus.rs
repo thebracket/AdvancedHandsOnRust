@@ -50,7 +50,7 @@ pub(crate) fn setup<T>(// <callout id="flappy_menu.menu_setup" />
 //START: run
 pub(crate) fn run<T>(
   keyboard: Res<ButtonInput<KeyCode>>,
-  mut exit: EventWriter<AppExit>,
+  mut exit: MessageWriter<AppExit>,
   current_state: Res<State<T>>,
   mut state: ResMut<NextState<T>>,
   //START_HIGHLIGHT

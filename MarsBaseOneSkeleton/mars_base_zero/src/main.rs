@@ -30,13 +30,13 @@ fn main() -> anyhow::Result<()> {
     exit => [ cleanup::<GameElement> ]
   );
 
-  app.add_event::<Impulse>();
-  app.add_event::<PhysicsTick>();
+  app.add_message::<Impulse>();
+  app.add_message::<PhysicsTick>();
   app
     .add_plugins(DefaultPlugins.set(WindowPlugin {
       primary_window: Some(Window {
         title: "Mars Base One".to_string(),
-        resolution: bevy::window::WindowResolution::new(1024.0, 768.0),
+        resolution: bevy::window::WindowResolution::new(1024, 768),
         ..default()
       }),
       ..default()

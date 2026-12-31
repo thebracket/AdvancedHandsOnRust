@@ -137,7 +137,7 @@ pub(crate) fn setup_asset_store(
         AssetType::SpriteSheet { tile_size, sprites_x, sprites_y } => {
           // Sprite Sheets require that we load the image first, and defer
           // sheet creation to the loading menu - after the image has loaded
-          let image_handle = asset_server.load_untyped(filename);//<callout id="animation.load_image" />
+          let image_handle = asset_server.load_builder().load_untyped(filename);//<callout id="animation.load_image" />
           let base_tag = format!("{tag}_base");//<callout id="animation.tag_base_image" />
           assets
               .asset_index
@@ -158,7 +158,7 @@ pub(crate) fn setup_asset_store(
           //END: spawn_sound
           assets
               .asset_index
-              .insert(tag.clone(), asset_server.load_untyped(filename));
+              .insert(tag.clone(), asset_server.load_builder().load_untyped(filename));
         }
       }
     },

@@ -78,7 +78,7 @@ fn setup(
           // Most asset types don't require a separate loader
           assets
             .asset_index
-            .insert(tag.clone(), asset_server.load_untyped(filename));
+            .insert(tag.clone(), asset_server.load_builder().load_untyped(filename));
         }
       }
     },

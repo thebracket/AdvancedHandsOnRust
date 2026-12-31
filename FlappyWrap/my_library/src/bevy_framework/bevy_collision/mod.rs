@@ -12,7 +12,7 @@ use crate::PhysicsPosition;
 //END_HIGHLIGHT
 //END: Imports
 
-#[derive(Event)]
+#[derive(Message)]
 pub struct OnCollision<A, B>
 where
   A: Component,
@@ -36,7 +36,7 @@ pub fn check_collisions<A, B>(
     With<B>
   >,
   //END_HIGHLIGHT
-  mut sender: EventWriter<OnCollision<A, B>>,
+  mut sender: MessageWriter<OnCollision<A, B>>,
 ) where
   A: Component,
   B: Component,
